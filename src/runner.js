@@ -16,7 +16,8 @@ import {
   startQuest,
 } from "./features/quests.js";
 import { DEFAULT_LOCATION, VEINS_PER_MINE, costOf, powerOf, describeMine } from "./mines.js";
-import { spinIfAvailable } from "./features/wheel.js";
+import { getRewards, spinIfAvailable } from "./features/wheel.js";
+import { addCashUsd, readCashTotalUsd } from "./cash-total.js";
 
 /** Default gap between cycles; the dashboard can change it at runtime. */
 export const DEFAULT_INTERVAL_MINUTES = 10;
@@ -180,6 +181,7 @@ function newRow(wallet) {
     energyCapacity: null,
     miningPower: null,
     gemsBalance: null,
+    usd: null,
     open: 0,
     ready: 0,
     /** Veins of the appointed mine that are digging after this pass. */
@@ -422,8 +424,19 @@ async function runOne(wallet) {
     try {
       const spun = await spinIfAvailable(wallet, { verbose: false });
       if (spun.spun) {
-        row.wheel = { spun: true, sliceId: spun.sliceId, prize: spun.label };
+        row.wheel = { spun: true, sliceId: spun.sliceId, prize: spun.label, chest: spun.chest };
         log(`[${row.label}] wheel: won ${spun.label}`, "ok");
+        if (spun.chest?.label) {
+          log(`[${row.label}] mystery chest: opened ${spun.chest.label}`, "ok");
+        } else if (spun.chest?.error) {
+          log(`[${row.label}] mystery chest: open failed: ${spun.chest.error}`, "bad");
+        }
+        // Cash from the wheel or the chest adds to the saved total of the whole list.
+        const cash = (spun.cashUsd ?? 0) + (spun.chest?.cashUsd ?? 0);
+        if (cash > 0) {
+          const total = addCashUsd(cash, { log });
+          log(`[${row.label}] cash +$${cash.toFixed(2)} → total earned $${total.toFixed(2)}`, "ok");
+        }
       } else {
         row.wheel = {
           spun: false,
@@ -433,6 +446,14 @@ async function runOne(wallet) {
     } catch (error) {
       row.wheel = { spun: false, error: reasonOf(error) };
       log(`[${row.label}] wheel spin failed: ${reasonOf(error)}`, "bad");
+    }
+
+    // 6. Reward balance in USD — read last, so a chest opened above is counted.
+    try {
+      const rewards = await getRewards(wallet, { verbose: false });
+      row.usd = typeof rewards.balanceUsd === "number" ? rewards.balanceUsd : null;
+    } catch (error) {
+      log(`[${row.label}] reward balance failed: ${reasonOf(error)}`, "bad");
     }
 
     row.status = row.error ? "error" : "ok";
@@ -695,6 +716,8 @@ export function snapshot() {
     lastDurationMs: state.lastDurationMs,
     nextRunAt: state.nextRunAt,
     progress: state.progress,
+    /** Running total of cash won across all runs and wallets, saved in data/cash.json. */
+    cashTotalUsd: readCashTotalUsd(),
     runKind: state.runKind,
     runLabel: state.runLabel,
     stopRequested: state.stopRequested,

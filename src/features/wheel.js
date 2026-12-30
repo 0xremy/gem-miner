@@ -2,24 +2,34 @@ import { request } from "../http.js";
 import { solveCaptcha } from "./captcha.js";
 
 /**
- * Daily reward wheel.
+ * Daily reward wheel and rewards page.
  *
- *   GET  /api/rewards/wheel       → { canSpin, spunToday, goal: { done, total }, resetSeconds, slices }
- *   POST /api/rewards/wheel/spin  {} → { sliceId, prize }
+ *   GET  /api/rewards                       → { balanceUsd, mysteryChests, prizes, history, ... }
+ *   GET  /api/rewards/wheel                 → { canSpin, spunToday, goal: { done, total }, resetSeconds, slices }
+ *   POST /api/rewards/wheel/spin            {} → { sliceId, prize }
+ *   POST /api/rewards/mystery-chests/open   {} → { prize }
  *
- * The spin can answer 403 CAPTCHA_REQUIRED (scope "wheel"); the Quick Security
- * Check is solved locally and the spin is retried once.
+ * The spin and the chest open can answer 403 CAPTCHA_REQUIRED (scopes "wheel"
+ * and "chest"); the Quick Security Check is solved locally and the call is
+ * retried once.
  */
 export async function getWheel(wallet, { verbose = true } = {}) {
   const { body } = await request({ method: "GET", path: "/api/rewards/wheel", wallet, verbose });
   return body ?? {};
 }
 
-export async function spinWheel(wallet, { verbose = true, autoCaptcha = true } = {}) {
+/** Reward balance for one wallet: { balanceUsd, mysteryChests, prizes, ... }. */
+export async function getRewards(wallet, { verbose = true } = {}) {
+  const { body } = await request({ method: "GET", path: "/api/rewards", wallet, verbose });
+  return body ?? {};
+}
+
+/** POST with the local captcha fallback shared by the wheel spin and the chest open. */
+async function postWithCaptcha(path, defaultScope, wallet, { verbose, autoCaptcha }) {
   const call = () =>
     request({
       method: "POST",
-      path: "/api/rewards/wheel/spin",
+      path,
       payload: {},
       wallet,
       verbose,
@@ -30,15 +40,55 @@ export async function spinWheel(wallet, { verbose = true, autoCaptcha = true } =
     const needsCaptcha =
       error?.body?.code === "CAPTCHA_REQUIRED" || error?.body?.captchaRequired === true;
     if (!autoCaptcha || !needsCaptcha) throw error;
-    const scope = error.body?.scope ?? "wheel";
+    const scope = error.body?.scope ?? defaultScope;
     await solveCaptcha(wallet, { scope, verbose });
     return call();
   }
 }
 
-/** Prize text from a spin result, e.g. "150 GEMS", "+40 energy", "$1.25 cash". */
+/** Opens one Mystery Chest won on the wheel; the server picks the prize. */
+export async function openMysteryChest(wallet, { verbose = true, autoCaptcha = true } = {}) {
+  return postWithCaptcha("/api/rewards/mystery-chests/open", "chest", wallet, { verbose, autoCaptcha });
+}
+
+export async function spinWheel(wallet, { verbose = true, autoCaptcha = true } = {}) {
+  return postWithCaptcha("/api/rewards/wheel/spin", "wheel", wallet, { verbose, autoCaptcha });
+}
+
+/** Cash value of a prize in USD, or 0 when the prize is not cash. */
+export function cashOf(prize, sliceId) {
+  const kind = prize?.kind ?? sliceId ?? null;
+  if (kind !== "cash") return 0;
+  const usd = Number(prize?.amountUsd ?? prize?.usd ?? prize?.amount ?? prize?.cash ?? 0);
+  return Number.isFinite(usd) && usd > 0 ? usd : 0;
+}
+
+/** True when a wheel spin won a Mystery Chest instead of GEMS, energy or cash. */
+export function isChestPrize(prize, sliceId) {
+  return prize?.kind === "mystery_chest" || sliceId === "mystery-chest" || sliceId === "chest";
+}
+
+/** Prize text from a spin or chest result, e.g. "150 GEMS", "+40 energy", "$1.25 cash". */
 export function describePrize(prize, sliceId) {
   if (prize?.label) return prize.label;
+  const kind = prize?.kind ?? sliceId ?? null;
+  if (kind === "cash") {
+    const usd = prize?.amountUsd ?? prize?.usd ?? prize?.amount ?? prize?.cash;
+    if (usd != null) return `$${usd} cash`;
+  }
+  if (kind === "gems") {
+    const gems = prize?.amount ?? prize?.gems;
+    if (gems != null) return `${gems} GEMS`;
+  }
+  if (kind === "energy") {
+    const energy = prize?.amount ?? prize?.energy;
+    if (energy != null) return `${energy} energy`;
+  }
+  if (kind === "mystery_chest") {
+    const count = Number(prize?.amount ?? 0);
+    return `Mystery Chest${count > 1 ? ` ×${count}` : ""}`;
+  }
+  if (prize?.name) return `${prize.name}${prize.amount ? ` ×${prize.amount}` : ""}`;
   const amount = prize?.amount ?? prize?.gems ?? prize?.energy ?? prize?.usd ?? prize?.cash;
   if (sliceId === "gems" && amount != null) return `${amount} GEMS`;
   if (sliceId === "energy" && amount != null) return `${amount} energy`;
@@ -58,11 +108,29 @@ export async function spinIfAvailable(wallet, { verbose = true, autoCaptcha = tr
   }
   const { body } = await spinWheel(wallet, { verbose, autoCaptcha });
   const result = body ?? {};
-  return {
+  const sliceId = result.sliceId ?? null;
+  const prize = result.prize ?? null;
+  const out = {
     spun: true,
-    sliceId: result.sliceId ?? null,
-    prize: result.prize ?? null,
-    label: describePrize(result.prize, result.sliceId),
+    sliceId,
+    prize,
+    label: describePrize(prize, sliceId),
+    cashUsd: cashOf(prize, sliceId),
+    chest: null,
     wheel,
   };
+
+  // A Mystery Chest won on the wheel is opened right away (captcha scope "chest").
+  if (isChestPrize(prize, sliceId)) {
+    try {
+      const opened = await openMysteryChest(wallet, { verbose, autoCaptcha });
+      const chestPrize = opened?.body?.prize ?? opened?.body ?? null;
+      out.chest = { prize: chestPrize, label: describePrize(chestPrize), cashUsd: cashOf(chestPrize) };
+    } catch (error) {
+      const detail = error?.body?.error || error?.body?.message;
+      out.chest = { error: detail ? `${error.message} — ${detail}` : error.message, cashUsd: 0 };
+    }
+  }
+
+  return out;
 }

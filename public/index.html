@@ -49,6 +49,7 @@
   .chip b { color: var(--text); font-weight: 600; }
   .chip.live b { color: var(--ok); }
   .chip.off b { color: var(--warn); }
+  .chip.cash b { color: var(--ok); }
   .spacer { flex: 1; }
   button {
     background: #1b2430;
@@ -167,6 +168,7 @@
     <span class="chip">wallets <b id="chipWallets">–</b></span>
     <span class="chip">claimed <b id="chipClaimed">–</b></span>
     <span class="chip">gems <b id="chipGems">–</b></span>
+    <span class="chip cash">cash earned <b id="chipCash">$0.00</b></span>
     <span class="chip">started <b id="chipStarted">–</b></span>
     <span class="chip">quests <b id="chipQuests">–</b></span>
     <span class="chip" id="chipState">idle</span>
@@ -213,6 +215,7 @@
           <th>Ready</th>
           <th>Claimed</th>
           <th>Gems</th>
+          <th>USD</th>
           <th>Veins</th>
           <th>Quests</th>
           <th>Wheel</th>
@@ -220,7 +223,7 @@
         </tr>
       </thead>
       <tbody id="rows">
-        <tr><td colspan="12" class="muted">click Run 1 loop to check the wallets</td></tr>
+        <tr><td colspan="13" class="muted">click Run 1 loop to check the wallets</td></tr>
       </tbody>
       <tfoot>
         <tr>
@@ -232,6 +235,7 @@
           <td class="num" id="footReady">–</td>
           <td class="num" id="footClaimed">–</td>
           <td class="num ok" id="footGems">–</td>
+          <td class="num ok" id="footUsd">–</td>
           <td class="num" id="footStarted">–</td>
           <td class="num" id="footQuests">–</td>
           <td class="num" id="footWheel">–</td>
@@ -301,8 +305,8 @@ function renderRows(wallets) {
   const tbody = $("rows");
   if (!wallets.length) {
     tbody.innerHTML = report?.running
-      ? `<tr><td colspan="12" class="muted">importing the sheet, then showing each wallet as it finishes…</td></tr>`
-      : `<tr><td colspan="12" class="muted">click Run 1 loop to check the wallets</td></tr>`;
+      ? `<tr><td colspan="13" class="muted">importing the sheet, then showing each wallet as it finishes…</td></tr>`
+      : `<tr><td colspan="13" class="muted">click Run 1 loop to check the wallets</td></tr>`;
     return;
   }
 
@@ -329,10 +333,16 @@ function renderRows(wallets) {
         : "–";
 
       const wheel = w.wheel;
+      const chest = wheel?.chest;
+      const chestNote = chest
+        ? chest.label
+          ? `<div class="sub ok">chest: ${esc(chest.label)}</div>`
+          : `<div class="sub bad">chest: ${esc(chest.error ?? "open failed")}</div>`
+        : "";
       const wheelCell = !wheel
         ? "–"
         : wheel.spun
-          ? `<span class="ok">spun</span>${wheel.prize ? ` <span class="sub">${esc(wheel.prize)}</span>` : ""}`
+          ? `<span class="ok">spun</span>${wheel.prize ? ` <span class="sub">${esc(wheel.prize)}</span>` : ""}${chestNote}`
           : wheel.error
             ? `<span class="bad">error</span> <span class="sub">${esc(wheel.error)}</span>`
             : `<span class="muted">not yet</span>${
@@ -355,6 +365,7 @@ function renderRows(wallets) {
           <td class="num ${w.ready ? "warn" : ""}">${num(w.ready)}</td>
           <td class="num">${num(w.claimed)}</td>
           <td class="num ok">${typeof w.claimedGems === "number" ? w.claimedGems.toFixed(2) : "–"}</td>
+          <td class="num ok">${typeof w.usd === "number" ? `$${w.usd.toFixed(2)}` : "–"}</td>
           <td class="num">${num(w.started)}</td>
           <td>${questCell}</td>
           <td>${wheelCell}</td>
@@ -423,6 +434,7 @@ function render() {
   $("chipWallets").textContent = report.walletCount ?? report.wallets.length;
   $("chipClaimed").textContent = report.totals.claimed;
   $("chipGems").textContent = report.totals.gems.toFixed(2);
+  $("chipCash").textContent = `$${(report.cashTotalUsd ?? 0).toFixed(2)}`;
   $("chipStarted").textContent = report.totals.started;
   $("chipQuests").textContent = report.totals.quests
     ? `${report.totals.quests} (+${report.totals.questGems})`
@@ -471,6 +483,8 @@ function render() {
   $("footReady").textContent = num(report.wallets.reduce((sum, w) => sum + w.ready, 0));
   $("footClaimed").textContent = num(report.totals.claimed);
   $("footGems").textContent = report.totals.gems.toFixed(2);
+  const totalUsd = report.wallets.reduce((sum, w) => sum + (w.usd ?? 0), 0);
+  $("footUsd").textContent = `$${totalUsd.toFixed(2)}`;
   $("footStarted").textContent = num(report.totals.started);
   $("footQuests").textContent = `${num(report.totals.quests)} (+${num(report.totals.questGems)})`;
   const spunCount = report.wallets.filter((w) => w.wheel?.spun).length;
