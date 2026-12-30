@@ -1,8 +1,8 @@
 # gem-token-refresher
 
 Standalone companion to the miner app. It re-logs each wallet into Bull GEM using
-its **seed phrase**, then writes the fresh JWT back into the Google Sheet —
-matched by wallet address, so row order never matters.
+its **seed phrase or private key**, then writes the fresh JWT back into the
+Google Sheet — matched by wallet address, so row order never matters.
 
 The miner app is untouched: it keeps reading the sheet and gets new tokens for free.
 
@@ -28,14 +28,19 @@ every ~3 days.
    npm install
    ```
 
-2. **Seed workbook** — an .xlsx whose first sheet has three columns, any order:
+2. **Key workbook** — an .xlsx whose first sheet has these columns, any order:
 
-   | Name | Wallet Address | Seed Phrase |
-   |---|---|---|
-   | wallet-0 | 0xd54bac…a32b | word word word … |
+   | Name | Wallet Address | Seed Phrase | Private Key |
+   |---|---|---|---|
+   | wallet-0 | 0xd54bac…a32b | word word word … | |
+   | wallet-1 | 0xabc…def | | 0x4c0883a6… |
 
-   Headers are matched loosely (`Seed Phrase`, `Seed`, `Mnemonic`, …). One row per
-   wallet; a phrase may repeat across rows if it backs several addresses.
+   Each row needs **one** secret: a seed phrase in the `Seed Phrase` column or a
+   `0x…` private key in the `Private Key` column (a key pasted into the seed cell
+   also works). You can mix both across rows, and you only need the columns you
+   actually use. Headers are matched loosely (`Seed Phrase`, `Seed`, `Mnemonic`,
+   … / `Private Key`, `PrivateKey`, `PrivKey`, …). One row per wallet; a phrase
+   may repeat across rows if it backs several addresses.
 
    The sheet must also have a **Proxy** column — the same one the miner uses.
 
@@ -98,19 +103,21 @@ Exit code is 1 if anything failed, so it is safe to chain in a cron/Task Schedul
 
 ## How a row is matched
 
-1. The address column of the seed workbook is the source of truth.
-2. The signer is derived from the phrase at `m/44'/60'/0'/0/{0…19}` until the
-   derived address equals the row's address — so a single phrase can back many
-   wallets, and the wrong index is never used.
+1. The address column of the key workbook is the source of truth.
+2. If the row has a private key, that key signs directly (and must belong to the
+   row's address). Otherwise the signer is derived from the seed phrase at
+   `m/44'/60'/0'/0/{0…19}` until the derived address equals the row's address —
+   so a single phrase can back many wallets, and the wrong index is never used.
 3. The sheet row is found by that same address (case-insensitive, any row order).
 4. The token is written to the **Token** column. Nothing else is modified.
 
-A raw `0x…` private key in the seed cell also works, but the seed phrase is the
-expected input.
+A raw `0x…` private key in the seed cell also works, and is reported as
+`[private-key]` in the output.
 
 ## Notes and limits
 
-- Seed phrases are never logged. Only name, address, derivation path and expiry.
+- Seed phrases and private keys are never logged. Only name, address,
+  derivation path (`private-key` for raw keys) and expiry.
 - Only the **first worksheet** is used, on both workbooks.
 - A blank Proxy cell falls back to your own IP (reported as `direct`), and a
   malformed one fails just that wallet with the proxy host in the message.

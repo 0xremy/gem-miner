@@ -1,4 +1,5 @@
 import { request } from "../http.js";
+import { solveCaptcha } from "./captcha.js";
 
 /**
  * Quests the dashboard runs on its own, in this order.
@@ -50,17 +51,37 @@ export async function startQuest(wallet, questId, { verbose = true } = {}) {
  *   → { success, message, reward: { gems, xp }, user: { gems, energy, ... } }
  *
  * `tweetUrl` is required by the body shape but empty for every non-social quest.
+ *
+ * If the server answers 403 CAPTCHA_REQUIRED, the Quick Security Check is solved
+ * locally and the claim is retried once.
  */
-export async function claimQuest(wallet, questId, { tweetUrl = "", verbose = true } = {}) {
+export async function claimQuest(wallet, questId, { tweetUrl = "", verbose = true, autoCaptcha = true } = {}) {
   if (!questId) throw new Error("claimQuest needs a quest id");
-  const { body } = await request({
-    method: "POST",
-    path: "/api/quests/claim",
-    payload: { questId, tweetUrl },
-    wallet,
-    verbose,
-  });
-  return body ?? {};
+  const payload = { questId, tweetUrl };
+  try {
+    const { body } = await request({
+      method: "POST",
+      path: "/api/quests/claim",
+      payload,
+      wallet,
+      verbose,
+    });
+    return body ?? {};
+  } catch (error) {
+    const needsCaptcha =
+      error?.body?.code === "CAPTCHA_REQUIRED" || error?.body?.captchaRequired === true;
+    if (!autoCaptcha || !needsCaptcha) throw error;
+    const scope = error.body?.scope ?? "quest";
+    await solveCaptcha(wallet, { scope, verbose });
+    const { body } = await request({
+      method: "POST",
+      path: "/api/quests/claim",
+      payload,
+      wallet,
+      verbose,
+    });
+    return body ?? {};
+  }
 }
 
 export function allQuests(body) {

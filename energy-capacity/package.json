@@ -1,0 +1,15 @@
+{
+  "name": "energy-capacity",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Buys Energy Capacity upgrades (POST /api/upgrades/energy_capacity) for every wallet in a local .xlsx",
+  "scripts": {
+    "start": "node src/index.js",
+    "plan": "node src/index.js --dry-run"
+  },
+  "dependencies": {
+    "exceljs": "^4.4.0",
+    "undici": "^7.30.1"
+  }
+}

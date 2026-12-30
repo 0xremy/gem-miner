@@ -13,6 +13,7 @@
     "start": "node src/server.js"
   },
   "dependencies": {
+    "ethers": "^6.18.0",
     "exceljs": "^4.4.0",
     "undici": "^7.30.1"
   }

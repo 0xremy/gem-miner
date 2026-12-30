@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Re-logs wallets into Bull GEM using their seed phrases and writes fresh JWTs back to the Google Sheet",
+  "description": "Re-logs wallets into Bull GEM using their seed phrases or private keys and writes fresh JWTs back to the Google Sheet",
   "scripts": {
     "refresh": "node src/index.js",
     "refresh:dry": "node src/index.js --dry-run"

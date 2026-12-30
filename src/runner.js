@@ -16,6 +16,7 @@ import {
   startQuest,
 } from "./features/quests.js";
 import { DEFAULT_LOCATION, VEINS_PER_MINE, costOf, powerOf, describeMine } from "./mines.js";
+import { spinIfAvailable } from "./features/wheel.js";
 
 /** Default gap between cycles; the dashboard can change it at runtime. */
 export const DEFAULT_INTERVAL_MINUTES = 10;
@@ -190,6 +191,7 @@ function newRow(wallet) {
     quests: [],
     questsClaimed: 0,
     questGems: 0,
+    wheel: null,
     status: "running",
     note: null,
     error: null,
@@ -415,6 +417,23 @@ async function runOne(wallet) {
 
     // 4. Quests (daily check-in, ...) — last, so a quest hiccup never blocks mining.
     await runQuests(wallet, row);
+
+    // 5. Daily wheel — spin once when the daily goal unlocks it.
+    try {
+      const spun = await spinIfAvailable(wallet, { verbose: false });
+      if (spun.spun) {
+        row.wheel = { spun: true, sliceId: spun.sliceId, prize: spun.label };
+        log(`[${row.label}] wheel: won ${spun.label}`, "ok");
+      } else {
+        row.wheel = {
+          spun: false,
+          goal: spun.goal ? `${spun.goal.done}/${spun.goal.total}` : null,
+        };
+      }
+    } catch (error) {
+      row.wheel = { spun: false, error: reasonOf(error) };
+      log(`[${row.label}] wheel spin failed: ${reasonOf(error)}`, "bad");
+    }
 
     row.status = row.error ? "error" : "ok";
   } catch (error) {

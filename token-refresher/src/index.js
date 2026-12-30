@@ -6,8 +6,8 @@ import { openSheets, readSheetIndex, sheetIdFrom, writeTokens } from "./sheet.js
 import { parseProxy } from "./proxy.js";
 
 /**
- * Refreshes every wallet's JWT from its seed phrase and writes the new tokens
- * into the Google Sheet, matched by wallet address.
+ * Refreshes every wallet's JWT from its seed phrase or private key and writes
+ * the new tokens into the Google Sheet, matched by wallet address.
  *
  *   npm run refresh                 → mint + write to the sheet
  *   npm run refresh -- --dry-run    → mint, print, write nothing
@@ -20,7 +20,7 @@ import { parseProxy } from "./proxy.js";
 const USAGE = `
 Usage: node src/index.js [options]
 
-  --keys <file>        seed workbook (3 columns: name, address, seed phrase)
+  --keys <file>        key workbook (name, address, and seed phrase or private key)
   --sheet <id|url>     Google Sheet to update (defaults to SHEET_ID)
   --dry-run            mint tokens but do not write to the sheet
   --only <address>     only this wallet address
@@ -83,7 +83,7 @@ async function main() {
   const concurrency = args.concurrency ?? config.concurrency;
 
   const wallets = await readSeedWorkbook(keysPath);
-  console.log(`seeds: ${wallets.length} row(s) from ${keysPath}`);
+  console.log(`keys: ${wallets.length} row(s) from ${keysPath}`);
 
   const matched = wallets.filter(
     (wallet) => !args.only || wallet.address.trim().toLowerCase() === args.only,

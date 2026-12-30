@@ -5,3 +5,7 @@ wallets.json
 wallets.xlsx
 wallets.xlsx.bak
 *-audit.xlsx
+x.xlsx
+energy.xlsx
+mines.txt
+*.log
