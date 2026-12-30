@@ -106,6 +106,15 @@ export async function spinIfAvailable(wallet, { verbose = true, autoCaptcha = tr
   if (!wheel.canSpin || wheel.spunToday) {
     return { spun: false, wheel, goal: wheel.goal ?? null };
   }
+  // Balance before the spin, so the cash earned is the rise in balanceUsd.
+  let balanceBefore = null;
+  try {
+    const before = await getRewards(wallet, { verbose: false });
+    balanceBefore = typeof before.balanceUsd === "number" ? before.balanceUsd : null;
+  } catch {
+    // Use the prize amount below as a fallback.
+  }
+
   const { body } = await spinWheel(wallet, { verbose, autoCaptcha });
   const result = body ?? {};
   const sliceId = result.sliceId ?? null;
@@ -116,6 +125,7 @@ export async function spinIfAvailable(wallet, { verbose = true, autoCaptcha = tr
     prize,
     label: describePrize(prize, sliceId),
     cashUsd: cashOf(prize, sliceId),
+    balanceUsd: null,
     chest: null,
     wheel,
   };
@@ -130,6 +140,21 @@ export async function spinIfAvailable(wallet, { verbose = true, autoCaptcha = tr
       const detail = error?.body?.error || error?.body?.message;
       out.chest = { error: detail ? `${error.message} — ${detail}` : error.message, cashUsd: 0 };
     }
+  }
+
+  // Read /api/rewards after the spin / chest open. The rise in balanceUsd is
+  // the cash earned now; the prize amount is only a fallback.
+  try {
+    const after = await getRewards(wallet, { verbose: false });
+    if (typeof after.balanceUsd === "number") {
+      out.balanceUsd = after.balanceUsd;
+      if (balanceBefore !== null) {
+        const rise = Math.round((after.balanceUsd - balanceBefore) * 100) / 100;
+        out.cashUsd = rise > 0 ? rise : 0;
+      }
+    }
+  } catch {
+    // Keep the prize-based cashUsd as a fallback.
   }
 
   return out;

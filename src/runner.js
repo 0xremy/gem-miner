@@ -425,17 +425,22 @@ async function runOne(wallet) {
       const spun = await spinIfAvailable(wallet, { verbose: false });
       if (spun.spun) {
         row.wheel = { spun: true, sliceId: spun.sliceId, prize: spun.label, chest: spun.chest };
+        if (typeof spun.balanceUsd === "number") row.usd = spun.balanceUsd;
         log(`[${row.label}] wheel: won ${spun.label}`, "ok");
         if (spun.chest?.label) {
           log(`[${row.label}] mystery chest: opened ${spun.chest.label}`, "ok");
         } else if (spun.chest?.error) {
           log(`[${row.label}] mystery chest: open failed: ${spun.chest.error}`, "bad");
         }
-        // Cash from the wheel or the chest adds to the saved total of the whole list.
-        const cash = (spun.cashUsd ?? 0) + (spun.chest?.cashUsd ?? 0);
+        // Cash from the wheel or the chest is the rise in rewards balanceUsd,
+        // read after the spin / chest open. Add it to the saved total of the list.
+        const cash = spun.cashUsd ?? 0;
         if (cash > 0) {
           const total = addCashUsd(cash, { log });
-          log(`[${row.label}] cash +$${cash.toFixed(2)} → total earned $${total.toFixed(2)}`, "ok");
+          log(
+            `[${row.label}] cash +$${cash.toFixed(2)} (rewards balanceUsd) → total earned $${total.toFixed(2)}`,
+            "ok",
+          );
         }
       } else {
         row.wheel = {
@@ -448,12 +453,15 @@ async function runOne(wallet) {
       log(`[${row.label}] wheel spin failed: ${reasonOf(error)}`, "bad");
     }
 
-    // 6. Reward balance in USD — read last, so a chest opened above is counted.
-    try {
-      const rewards = await getRewards(wallet, { verbose: false });
-      row.usd = typeof rewards.balanceUsd === "number" ? rewards.balanceUsd : null;
-    } catch (error) {
-      log(`[${row.label}] reward balance failed: ${reasonOf(error)}`, "bad");
+    // 6. Reward balance in USD — the wheel step above already read it when a
+    // spin or chest open happened; otherwise read it now for the USD column.
+    if (row.usd === null) {
+      try {
+        const rewards = await getRewards(wallet, { verbose: false });
+        row.usd = typeof rewards.balanceUsd === "number" ? rewards.balanceUsd : null;
+      } catch (error) {
+        log(`[${row.label}] reward balance failed: ${reasonOf(error)}`, "bad");
+      }
     }
 
     row.status = row.error ? "error" : "ok";
