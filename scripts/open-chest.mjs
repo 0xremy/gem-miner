@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 import { loadWallets } from "../src/wallets.js";
 import { getRewards, openMysteryChest, describePrize, cashOf } from "../src/features/wheel.js";
-import { addCashUsd } from "../src/cash-total.js";
 
 const wanted = process.argv.slice(2);
 if (wanted.length === 0) {
@@ -59,7 +58,6 @@ for (const label of wanted) {
   }
 
   if (cash > 0) {
-    const total = addCashUsd(cash);
-    console.log(`  cash +$${cash.toFixed(2)} (rewards balanceUsd) → total earned $${total.toFixed(2)}`);
+    console.log(`  cash +$${cash.toFixed(2)} (rewards balanceUsd)`);
   }
 }

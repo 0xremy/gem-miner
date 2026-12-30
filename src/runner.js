@@ -17,7 +17,6 @@ import {
 } from "./features/quests.js";
 import { DEFAULT_LOCATION, VEINS_PER_MINE, costOf, powerOf, describeMine } from "./mines.js";
 import { getRewards, spinIfAvailable } from "./features/wheel.js";
-import { addCashUsd, readCashTotalUsd } from "./cash-total.js";
 
 /** Default gap between cycles; the dashboard can change it at runtime. */
 export const DEFAULT_INTERVAL_MINUTES = 10;
@@ -433,14 +432,11 @@ async function runOne(wallet) {
           log(`[${row.label}] mystery chest: open failed: ${spun.chest.error}`, "bad");
         }
         // Cash from the wheel or the chest is the rise in rewards balanceUsd,
-        // read after the spin / chest open. Add it to the saved total of the list.
+        // read after the spin / chest open. The USD column of each wallet is
+        // summed for the total cash earned.
         const cash = spun.cashUsd ?? 0;
         if (cash > 0) {
-          const total = addCashUsd(cash, { log });
-          log(
-            `[${row.label}] cash +$${cash.toFixed(2)} (rewards balanceUsd) → total earned $${total.toFixed(2)}`,
-            "ok",
-          );
+          log(`[${row.label}] cash +$${cash.toFixed(2)} (rewards balanceUsd)`, "ok");
         }
       } else {
         row.wheel = {
@@ -724,8 +720,9 @@ export function snapshot() {
     lastDurationMs: state.lastDurationMs,
     nextRunAt: state.nextRunAt,
     progress: state.progress,
-    /** Running total of cash won across all runs and wallets, saved in data/cash.json. */
-    cashTotalUsd: readCashTotalUsd(),
+    /** Total cash earned: the sum of the USD column of every wallet in the table. */
+    cashTotalUsd:
+      Math.round(state.wallets.reduce((sum, row) => sum + (row.usd ?? 0), 0) * 100) / 100,
     runKind: state.runKind,
     runLabel: state.runLabel,
     stopRequested: state.stopRequested,
