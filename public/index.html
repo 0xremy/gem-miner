@@ -215,11 +215,12 @@
           <th>Gems</th>
           <th>Veins</th>
           <th>Quests</th>
+          <th>Wheel</th>
           <th>Status</th>
         </tr>
       </thead>
       <tbody id="rows">
-        <tr><td colspan="11" class="muted">click Run 1 loop to check the wallets</td></tr>
+        <tr><td colspan="12" class="muted">click Run 1 loop to check the wallets</td></tr>
       </tbody>
       <tfoot>
         <tr>
@@ -233,6 +234,7 @@
           <td class="num ok" id="footGems">–</td>
           <td class="num" id="footStarted">–</td>
           <td class="num" id="footQuests">–</td>
+          <td class="num" id="footWheel">–</td>
           <td class="sub" id="footRun">–</td>
         </tr>
       </tfoot>
@@ -299,8 +301,8 @@ function renderRows(wallets) {
   const tbody = $("rows");
   if (!wallets.length) {
     tbody.innerHTML = report?.running
-      ? `<tr><td colspan="11" class="muted">importing the sheet, then showing each wallet as it finishes…</td></tr>`
-      : `<tr><td colspan="11" class="muted">click Run 1 loop to check the wallets</td></tr>`;
+      ? `<tr><td colspan="12" class="muted">importing the sheet, then showing each wallet as it finishes…</td></tr>`
+      : `<tr><td colspan="12" class="muted">click Run 1 loop to check the wallets</td></tr>`;
     return;
   }
 
@@ -326,6 +328,17 @@ function renderRows(wallets) {
           `<div class="sub">${esc(quests.map((q) => `${q.label}: ${q.status}`).join(" · "))}</div>`
         : "–";
 
+      const wheel = w.wheel;
+      const wheelCell = !wheel
+        ? "–"
+        : wheel.spun
+          ? `<span class="ok">spun</span>${wheel.prize ? ` <span class="sub">${esc(wheel.prize)}</span>` : ""}`
+          : wheel.error
+            ? `<span class="bad">error</span> <span class="sub">${esc(wheel.error)}</span>`
+            : `<span class="muted">not yet</span>${
+                wheel.goal ? ` <span class="sub">goal ${num(wheel.goal.done)}/${num(wheel.goal.total)}</span>` : ""
+              }`;
+
       return `
         <tr class="${w.status === "error" ? "error" : ""}">
           <td>
@@ -344,6 +357,7 @@ function renderRows(wallets) {
           <td class="num ok">${typeof w.claimedGems === "number" ? w.claimedGems.toFixed(2) : "–"}</td>
           <td class="num">${num(w.started)}</td>
           <td>${questCell}</td>
+          <td>${wheelCell}</td>
           <td>${status}</td>
         </tr>`;
     })
@@ -459,6 +473,8 @@ function render() {
   $("footGems").textContent = report.totals.gems.toFixed(2);
   $("footStarted").textContent = num(report.totals.started);
   $("footQuests").textContent = `${num(report.totals.quests)} (+${num(report.totals.questGems)})`;
+  const spunCount = report.wallets.filter((w) => w.wheel?.spun).length;
+  $("footWheel").textContent = report.wallets.length ? `${spunCount} spun` : "–";
   $("footRun").textContent = report.lastRunAt
     ? `${report.wallets.length} wallets · ${loop.enabled ? `loop every ${loop.intervalMinutes} min` : "manual"}`
     : `${loop.enabled ? `loop every ${loop.intervalMinutes} min` : "manual"}`;
